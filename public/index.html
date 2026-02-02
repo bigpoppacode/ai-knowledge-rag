@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Document Q&A System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1><i class="fas fa-brain"></i> AI Document Q&A System</h1>
+      <p class="subtitle">Upload documents and ask questions in natural language. Get AI-powered answers with source citations.</p>
+      <nav>
+        <a href="/" class="nav-link active">Ask Questions</a>
+        <a href="#documents" class="nav-link" onclick="showDocuments()">Documents</a>
+      </nav>
+    </header>
+
+    <main>
+      <!-- Question Section -->
+      <section class="upload-section" id="questionSection">
+        <div class="upload-card">
+          <h2><i class="fas fa-question-circle"></i> Ask a Question</h2>
+          <p>Ask anything about your uploaded documents. The AI will search through your knowledge base and provide an answer with citations.</p>
+          
+          <form id="questionForm">
+            <div class="form-group">
+              <label for="question">Your Question</label>
+              <textarea id="question" name="question" rows="3" placeholder="What does our company policy say about remote work?" required></textarea>
+            </div>
+            <button type="submit" id="askBtn" class="btn btn-primary">
+              <span class="btn-text"><i class="fas fa-search"></i> Find Answer</span>
+              <span class="btn-loading" style="display: none;">Searching documents...</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Answer Section -->
+        <div id="answerSection" class="results-section" style="display: none;">
+          <div class="summary-card large">
+            <h3><i class="fas fa-lightbulb"></i> Answer</h3>
+            <p id="answerText"></p>
+          </div>
+
+          <div class="history-section">
+            <h3><i class="fas fa-quote-left"></i> Sources</h3>
+            <div id="sourcesList" class="history-list"></div>
+          </div>
+
+          <div class="actions">
+            <button onclick="provideFeedback('helpful')" class="btn btn-primary btn-sm">
+              <i class="fas fa-thumbs-up"></i> Helpful
+            </button>
+            <button onclick="provideFeedback('not_helpful')" class="btn btn-outline btn-sm">
+              <i class="fas fa-thumbs-down"></i> Not Helpful
+            </button>
+            <button onclick="resetQuestion()" class="btn btn-secondary btn-sm">
+              <i class="fas fa-redo"></i> Ask Another
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Documents Section -->
+      <section id="documentsSection" style="display: none;">
+        <div class="upload-card">
+          <h2><i class="fas fa-upload"></i> Upload Documents</h2>
+          <p>Upload PDF, TXT, or MD files to build your knowledge base.</p>
+          
+          <form id="uploadForm" enctype="multipart/form-data">
+            <div class="file-input-wrapper">
+              <input type="file" id="docFile" name="document" accept=".pdf,.txt,.md" required>
+              <label for="docFile" class="file-label">
+                <span class="file-icon"><i class="fas fa-file-alt"></i></span>
+                <span class="file-text">Choose PDF, TXT, or MD file</span>
+              </label>
+              <span id="fileName" class="file-name"></span>
+            </div>
+            <button type="submit" id="uploadBtn" class="btn btn-primary">
+              <span class="btn-text"><i class="fas fa-cloud-upload-alt"></i> Upload Document</span>
+              <span class="btn-loading" style="display: none;">Processing...</span>
+            </button>
+          </form>
+        </div>
+
+        <div class="history-section">
+          <h2><i class="fas fa-folder-open"></i> Your Documents</h2>
+          <div id="documentsList" class="history-list">
+            <p class="no-history">No documents uploaded yet</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>AI Document Q&A System - Powered by Claude AI</p>
+    </footer>
+  </div>
+
+  <script>
+    let currentQuestionId = null;
+
+    // Tab switching
+    function showDocuments() {
+      document.getElementById('questionSection').style.display = 'none';
+      document.getElementById('documentsSection').style.display = 'block';
+      document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+      document.querySelectorAll('.nav-link')[1].classList.add('active');
+      loadDocuments();
+    }
+
+    function showQuestions() {
+      document.getElementById('questionSection').style.display = 'block';
+      document.getElementById('documentsSection').style.display = 'none';
+      document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+      document.querySelectorAll('.nav-link')[0].classList.add('active');
+    }
+
+    // Question handling
+    document.getElementById('questionForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const btn = document.getElementById('askBtn');
+      btn.disabled = true;
+      btn.querySelector('.btn-text').style.display = 'none';
+      btn.querySelector('.btn-loading').style.display = 'inline';
+
+      try {
+        const question = document.getElementById('question').value;
+        const res = await fetch('/api/questions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question })
+        });
+
+        const result = await res.json();
+        if (result.success) {
+          currentQuestionId = result.questionId;
+          displayAnswer(result);
+        } else {
+          alert('Error: ' + result.error);
+        }
+      } catch (error) {
+        alert('Failed to get answer: ' + error.message);
+      } finally {
+        btn.disabled = false;
+        btn.querySelector('.btn-text').style.display = 'inline';
+        btn.querySelector('.btn-loading').style.display = 'none';
+      }
+    });
+
+    function displayAnswer(result) {
+      document.getElementById('answerSection').style.display = 'block';
+      document.getElementById('answerText').textContent = result.answer;
+      
+      const sourcesList = document.getElementById('sourcesList');
+      if (result.sources && result.sources.length > 0) {
+        sourcesList.innerHTML = result.sources.map(s => `
+          <div class="history-item">
+            <div class="history-item-info">
+              <h4>${escapeHtml(s.document)}</h4>
+              <p>${escapeHtml(s.excerpt.substring(0, 200))}...</p>
+            </div>
+          </div>
+        `).join('');
+      } else {
+        sourcesList.innerHTML = '<p class="no-history">No specific sources cited</p>';
+      }
+    }
+
+    async function provideFeedback(type) {
+      if (!currentQuestionId) return;
+      try {
+        await fetch(`/api/questions/${currentQuestionId}/feedback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ feedback: type })
+        });
+        alert('Thank you for your feedback!');
+      } catch (error) {
+        console.error('Failed to submit feedback');
+      }
+    }
+
+    function resetQuestion() {
+      document.getElementById('answerSection').style.display = 'none';
+      document.getElementById('question').value = '';
+      currentQuestionId = null;
+    }
+
+    // Document handling
+    document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const btn = document.getElementById('uploadBtn');
+      btn.disabled = true;
+      btn.querySelector('.btn-text').style.display = 'none';
+      btn.querySelector('.btn-loading').style.display = 'inline';
+
+      try {
+        const formData = new FormData(this);
+        const res = await fetch('/api/documents', {
+          method: 'POST',
+          body: formData
+        });
+
+        const result = await res.json();
+        if (result.success) {
+          alert('Document uploaded successfully!');
+          loadDocuments();
+          this.reset();
+          document.getElementById('fileName').textContent = '';
+        } else {
+          alert('Error: ' + result.error);
+        }
+      } catch (error) {
+        alert('Failed to upload: ' + error.message);
+      } finally {
+        btn.disabled = false;
+        btn.querySelector('.btn-text').style.display = 'inline';
+        btn.querySelector('.btn-loading').style.display = 'none';
+      }
+    });
+
+    async function loadDocuments() {
+      const list = document.getElementById('documentsList');
+      try {
+        const res = await fetch('/api/documents');
+        const docs = await res.json();
+        
+        if (docs.length === 0) {
+          list.innerHTML = '<p class="no-history">No documents uploaded yet</p>';
+          return;
+        }
+
+        list.innerHTML = docs.map(d => `
+          <div class="history-item">
+            <div class="history-item-info">
+              <h4><i class="fas fa-file-alt"></i> ${escapeHtml(d.name)}</h4>
+              <p>${d.chunks || 0} searchable sections</p>
+            </div>
+            <button onclick="deleteDocument('${d.id}')" class="btn btn-danger btn-sm">
+              <i class="fas fa-trash"></i>
+            </button>
+          </div>
+        `).join('');
+      } catch (error) {
+        list.innerHTML = '<p class="no-history">Error loading documents</p>';
+      }
+    }
+
+    async function deleteDocument(id) {
+      if (!confirm('Delete this document?')) return;
+      try {
+        await fetch(`/api/documents/${id}`, { method: 'DELETE' });
+        loadDocuments();
+      } catch (error) {
+        alert('Failed to delete document');
+      }
+    }
+
+    // File input display
+    document.getElementById('docFile').addEventListener('change', function(e) {
+      const fileName = e.target.files[0]?.name || '';
+      document.getElementById('fileName').textContent = fileName;
+    });
+
+    function escapeHtml(text) {
+      if (!text) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
+
